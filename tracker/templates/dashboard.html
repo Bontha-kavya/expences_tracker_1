@@ -1,0 +1,830 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Dashboard - Expense Tracker{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <div class="container-fluid py-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="dashboard-header">
+                    <div>
+                        <h1><i class="fas fa-chart-bar"></i> Dashboard</h1>
+                        <p class="text-muted">View and manage your finances</p>
+                    </div>
+                    <div>
+                        <!-- restored original header (no month selector) -->
+                        <button type="button" class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
+                            <i class="fas fa-plus-circle"></i> Add New Expense
+                        </button>
+                        <button type="button" class="btn btn-primary btn-lg ms-2" data-bs-toggle="modal" data-bs-target="#addIncomeModal">
+                            <i class="fas fa-wallet"></i> Add Income
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="row mb-4">
+            <!-- Expenses count -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon blue">
+                        <i class="fas fa-receipt"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h6>Total Expenses</h6>
+                        <h2>{{ expense_count|default:0 }}</h2>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Expenses -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon red">
+                        <i class="fas fa-money-bill-wave"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h6>Total Spent</h6>
+                        <h2>{{ currency_symbol }}{{ total_expenses_inr|default:0|floatformat:2 }}</h2>
+                        <small class="text-muted d-block">
+                            {% if budget_remaining is not None %}
+                                Remaining this month (budget): <strong>{{ currency_symbol }}{{ budget_remaining|floatformat:2 }}</strong>
+                            {% else %}
+                                Remaining this month (budget): <em>No budget set</em>
+                            {% endif %}
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Income -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon green">
+                        <i class="fas fa-hand-holding-usd"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h6>Total Income</h6>
+                        <h2>{{ currency_symbol }}{{ total_income_inr|default:0|floatformat:2 }}</h2>
+                        <small class="text-muted d-block">
+                            <span>Income records: <strong>{{ income_count|default:0 }}</strong></span>
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Remaining Balance / Average -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon orange">
+                        <i class="fas fa-balance-scale"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h6>Balance / Avg</h6>
+                        <h2>
+                            {% with tot_inc=total_income_inr|default:0 tot_exp=total_expenses_inr|default:0 %}
+                                {{ currency_symbol }}{{ tot_inc|floatformat:2 }} - {{ currency_symbol }}{{ tot_exp|floatformat:2 }}
+                            {% endwith %}
+                        </h2>
+                        <small class="text-muted d-block">
+                            {% if remaining_balance is not None %}
+                                Remaining: <strong>{{ currency_symbol }}{{ remaining_balance|floatformat:2 }}</strong>
+                            {% elif total_income_inr is not None and total_expenses_inr is not None %}
+                                Remaining: <strong>{{ currency_symbol }}{{ total_income_inr|default:0|floatformat:2 }} - {{ currency_symbol }}{{ total_expenses_inr|default:0|floatformat:2 }}</strong>
+                            {% else %}
+                                Remaining: <em>N/A</em>
+                            {% endif %}
+                            <br>
+                            Avg expense: {% if expense_count|default:0 > 0 %}{{ currency_symbol }}{{ avg_inr|floatformat:2 }}{% else %}{{ currency_symbol }}0.00{% endif %}
+                            &nbsp;|&nbsp;
+                            Avg income: {% if income_count|default:0 > 0 %}{{ currency_symbol }}{{ avg_income_inr|floatformat:2 }}{% else %}{{ currency_symbol }}0.00{% endif %}
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row mb-4">
+            <div class="col-lg-8">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-secondary text-white">
+                        <h5 class="mb-0"><i class="fas fa-chart-line"></i> Monthly Expenses - {{ selected_year }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="monthlyExpensesChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-warning text-dark">
+                        <h5 class="mb-0"><i class="fas fa-bell"></i> Budget Status (This Month)</h5>
+                    </div>
+                    <div class="card-body">
+                        <p>Monthly Budget: <strong>{{ currency_symbol }}{{ budget_inr|floatformat:2 }}</strong></p>
+                        <p>Spent this month: <strong>{{ currency_symbol }}{{ monthly_spending_inr|floatformat:2 }}</strong></p>
+                        <div class="progress mb-2" style="height:24px;">
+                            <div class="progress-bar bg-danger" role="progressbar" style="width: {{ budget_used_pct|floatformat:0 }}%;" aria-valuenow="{{ budget_used_pct|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100">{{ budget_used_pct|floatformat:0 }}%</div>
+                        </div>
+                        {% if budget_remaining is not None %}
+                            <p>Remaining: <strong>{{ currency_symbol }}{{ budget_remaining|floatformat:2 }}</strong></p>
+                        {% else %}
+                            <p class="text-muted">No budget set.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <!-- Chart.js script block. Keep it here for now as it's not directly related to layout rearranging. -->
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const months = {{ months_labels_json|default:"[]"|safe }};
+            const monthlyExpenses = {{ monthly_by_year_inr_json|default:"[]"|safe }};
+            const monthlyIncomes = {{ monthly_income_by_year_inr_json|default:"null"|safe }};
+
+            const ctx = document.getElementById('monthlyExpensesChart').getContext('2d');
+
+            const datasets = [
+                {
+                    label: 'Expenses ({{ currency_symbol }})',
+                    data: monthlyExpenses,
+                    backgroundColor: 'rgba(231,76,60,0.85)',
+                    borderColor: 'rgba(231,76,60,1)',
+                    borderWidth: 1,
+                    maxBarThickness: 40
+                }
+            ];
+
+            if (monthlyIncomes && Array.isArray(monthlyIncomes)) {
+                datasets.push({
+                    label: 'Income ({{ currency_symbol }})',
+                    data: monthlyIncomes,
+                    backgroundColor: 'rgba(46,204,113,0.85)',
+                    borderColor: 'rgba(46,204,113,1)',
+                    borderWidth: 1,
+                    maxBarThickness: 40
+                });
+            }
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: months,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 10, right: 10, left: 6, bottom: 6 } },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: true, position: 'top' },
+                        tooltip: { mode: 'index', intersect: false, padding: 8 }
+                    },
+                    scales: {
+                        x: {
+                            stacked: false,
+                            grid: { display: false },
+                            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
+                            // control bar spacing
+                            categoryPercentage: 0.75,
+                            barPercentage: 0.9
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(0,0,0,0.06)' },
+                            ticks: { callback: function(value) { return '{{ currency_symbol }}' + value; } }
+                        }
+                    }
+                }
+            });
+        });
+        </script>
+        <!-- End Chart.js script block -->
+
+        {# NEW LAYOUT: Separate rows for Lists and Analysis #}
+
+        <!-- Row 1: Expense List and Income List -->
+        <div class="row mt-4">
+            <!-- Expenses List -->
+            <div class="col-lg-6" id="expense-list-panel">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-list"></i> Expense List</h5>
+                        <form method="GET" class="form-inline" style="display: flex; gap: 0.5rem;">
+                            <select name="category" class="form-control form-control-sm" onchange="this.form.submit()">
+                                <option value="">All Categories</option>
+                                <option value="food" {% if selected_category == 'food' %}selected{% endif %}>Food & Dining</option>
+                                <option value="transport" {% if selected_category == 'transport' %}selected{% endif %}>Transportation</option>
+                                <option value="shopping" {% if selected_category == 'shopping' %}selected{% endif %}>Shopping</option>
+                                <option value="utilities" {% if selected_category == 'utilities' %}selected{% endif %}>Utilities</option>
+                                <option value="entertainment" {% if selected_category == 'entertainment' %}selected{% endif %}>Entertainment</option>
+                                <option value="health" {% if selected_category == 'health' %}selected{% endif %}>Health & Fitness</option>
+                                <option value="education" {% if selected_category == 'education' %}selected{% endif %}>Education</option>
+                                <option value="other" {% if selected_category == 'other' %}selected{% endif %}>Other</option>
+                            </select>
+                        </form>
+                    </div>
+                    <div class="card-body">
+                        {% if expenses %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Category</th>
+                                        <th>Amount</th>
+                                        <th>Date</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for expense in expenses %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ expense.title }}</strong>
+                                            {% if expense.description %}
+                                            <br><small class="text-muted">{{ expense.description|truncatewords:5 }}</small>
+                                            {% endif %}
+                                        </td>
+                                        <td><span class="badge" style="background-color: #667eea;">{{ expense.get_category_display }}</span></td>
+                                        <td><strong style="color: #e74c3c;">{{ currency_symbol }}{{ expense.amount_inr|default:expense.amount|floatformat:2 }}</strong></td>
+                                        <td>{{ expense.date }}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#editExpenseModal{{ expense.id }}" title="Edit"><i class="fas fa-edit"></i></button>
+                                            <form method="POST" action="{% url 'delete_expense' expense.id %}" style="display:inline;" onsubmit="return confirm('Are you sure?');">{% csrf_token %}<button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button></form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="empty-state">
+                            <i class="fas fa-inbox"></i>
+                            <h5>No expenses found</h5>
+                            <p class="text-muted">Start by adding an expense.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Incomes List -->
+            <div class="col-lg-6" id="income-list-panel">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="fas fa-wallet"></i> Income List</h5>
+                        <div>
+                            <!-- quick filter placeholder if needed -->
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        {% if incomes %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Source</th>
+                                        <th>Amount</th>
+                                        <th>Date</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for inc in incomes %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ inc.title }}</strong>
+                                            {% if inc.description %}
+                                            <br><small class="text-muted">{{ inc.description|truncatewords:5 }}</small>
+                                            {% endif %}
+                                        </td>
+                                        <td><span class="badge bg-light text-dark">{{ inc.get_source_display|default:inc.source }}</span></td>
+                                        <td><strong style="color: #2ecc71;">{{ currency_symbol }}{{ inc.amount_display|default:inc.amount|floatformat:2 }}</strong></td>
+                                        <td>{{ inc.date }}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#editIncomeModal{{ inc.id }}" title="Edit"><i class="fas fa-edit"></i></button>
+                                            <form method="POST" action="{% url 'delete_income' inc.id %}" style="display:inline;" onsubmit="return confirm('Are you sure?');">{% csrf_token %}<button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button></form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="empty-state">
+                            <i class="fas fa-inbox"></i>
+                            <h5>No incomes recorded</h5>
+                            <p class="text-muted">Start by adding an income.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 2: Category Statistics and Quick Stats -->
+        <div class="row mt-4">
+            <!-- Category Statistics -->
+            <div class="col-lg-6" id="category-breakdown-panel">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-chart-pie"></i> Category Breakdown</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if category_stats %}
+                        <div class="category-list">
+                            {% for stat in category_stats %}
+                            <div class="category-item">
+                                <div class="category-info">
+                                    <span class="category-name">{{ stat.category|upper }}</span>
+                                    <span class="category-count">({{ stat.count }})</span>
+                                </div>
+                                {% widthratio stat.total total_expenses 100 as stat_pct %}
+                                <div class="progress">
+                                    <div class="progress-bar" role="progressbar"
+                                         style="width: {{ stat_pct }}%;"
+                                         aria-valuenow="{{ stat_pct }}" aria-valuemin="0" aria-valuemax="100">
+                                    </div>
+                                </div>
+                                <div class="category-amount">{{ currency_symbol }}{{ stat.total_inr|floatformat:2 }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="empty-state">
+                            <i class="fas fa-chart-pie"></i>
+                            <p>No data yet</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Stats -->
+            <div class="col-lg-6" id="quick-stats-panel">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-info-circle"></i> Quick Stats</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="quick-stat">
+                            <span>Total Spending</span>
+                            <h5>{{ currency_symbol }}{{ total_expenses_inr|default:0|floatformat:2 }}</h5>
+                        </div>
+                        <hr>
+                        <div class="quick-stat">
+                            <span>Total Income</span>
+                            <h5>{{ currency_symbol }}{{ total_income_inr|default:0|floatformat:2 }}</h5>
+                        </div>
+                        <hr>
+                        <div class="quick-stat">
+                            <span>Total Records (expenses/income)</span>
+                            <h5>{{ expense_count|default:0 }} / {{ income_count|default:0 }}</h5>
+                        </div>
+                        <hr>
+                        <div class="quick-stat">
+                            <span>Avg. per Expense / Income</span>
+                            <h5>
+                                {% if expense_count|default:0 > 0 %}{{ currency_symbol }}{{ avg_inr|floatformat:2 }}{% else %}{{ currency_symbol }}0.00{% endif %}
+                                &nbsp;/&nbsp;
+                                {% if income_count|default:0 > 0 %}{{ currency_symbol }}{{ avg_income_inr|floatformat:2 }}{% else %}{{ currency_symbol }}0.00{% endif %}
+                            </h5>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Expense Modal -->
+<div class="modal fade" id="addExpenseModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-plus-circle"></i> Add New Expense</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'add_expense' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="form-group mb-3">
+                        <label for="title" class="form-label">Title</label>
+                        <input type="text" class="form-control" id="title" name="title" placeholder="Expense title" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                           <label for="amount" class="form-label">Amount ({{ currency_symbol }})</label>
+                           <input type="number" class="form-control" id="amount" name="amount"
+                               placeholder="0.00" step="0.01" min="0" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="category" class="form-label">Category</label>
+                        <select class="form-control" id="category" name="category" required>
+                            <option value="">Select a category</option>
+                            <option value="food">🍔 Food & Dining</option>
+                            <option value="transport">🚗 Transportation</option>
+                            <option value="shopping">🛍️ Shopping</option>
+                            <option value="utilities">💡 Utilities</option>
+                            <option value="entertainment">🎬 Entertainment</option>
+                            <option value="health">🏥 Health & Fitness</option>
+                            <option value="education">📚 Education</option>
+                            <option value="other">📌 Other</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="date" class="form-label">Date</label>
+                        <input type="date" class="form-control" id="date" name="date" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="description" class="form-label">Description (Optional)</label>
+                        <textarea class="form-control" id="description" name="description"
+                                  placeholder="Add any notes..." rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Add Expense</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Income Modal (new) -->
+<div class="modal fade" id="addIncomeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-wallet"></i> Add New Income</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'add_income' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="form-group mb-3">
+                        <label for="income_title" class="form-label">Title</label>
+                        <input type="text" class="form-control" id="income_title" name="title" placeholder="Income title" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_amount" class="form-label">Amount ({{ currency_symbol }})</label>
+                        <input type="number" class="form-control" id="income_amount" name="amount" placeholder="0.00" step="0.01" min="0" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_source" class="form-label">Source</label>
+                        <select class="form-control" id="income_source" name="source" required>
+                            <option value="">Select source</option>
+                            <option value="salary">💼 Salary</option>
+                            <option value="business">📈 Business</option>
+                            <option value="gift">🎁 Gift</option>
+                            <option value="interest">💰 Interest</option>
+                            <option value="other">📌 Other</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_date" class="form-label">Date</label>
+                        <input type="date" class="form-control" id="income_date" name="date" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_description" class="form-label">Description (Optional)</label>
+                        <textarea class="form-control" id="income_description" name="description" rows="3" placeholder="Notes..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Add Income</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Expense Modals -->
+{% for expense in expenses %}
+<div class="modal fade" id="editExpenseModal{{ expense.id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-edit"></i> Edit Expense</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'edit_expense' expense.id %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="form-group mb-3">
+                        <label for="title" class="form-label">Title</label>
+                        <input type="text" class="form-control" name="title" value="{{ expense.title }}" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                           <label for="amount" class="form-label">Amount ({{ currency_symbol }})</label>
+                           <input type="number" class="form-control" name="amount"
+                               value="{{ expense.amount_inr|default:expense.amount|floatformat:2 }}" step="0.01" min="0" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="category" class="form-label">Category</label>
+                        <select class="form-control" name="category" required>
+                            <option value="food" {% if expense.category == 'food' %}selected{% endif %}>Food & Dining</option>
+                            <option value="transport" {% if expense.category == 'transport' %}selected{% endif %}>Transportation</option>
+                            <option value="shopping" {% if expense.category == 'shopping' %}selected{% endif %}>Shopping</option>
+                            <option value="utilities" {% if expense.category == 'utilities' %}selected{% endif %}>Utilities</option>
+                            <option value="entertainment" {% if expense.category == 'entertainment' %}selected{% endif %}>Entertainment</option>
+                            <option value="health" {% if expense.category == 'health' %}selected{% endif %}>Health & Fitness</option>
+                            <option value="education" {% if expense.category == 'education' %}selected{% endif %}>Education</option>
+                            <option value="other" {% if expense.category == 'other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="date" class="form-label">Date</label>
+                        <input type="date" class="form-control" name="date" value="{{ expense.date }}" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" name="description" rows="3">{{ expense.description }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update Expense</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Edit Income Modals (new) -->
+{% for inc in incomes %}
+<div class="modal fade" id="editIncomeModal{{ inc.id }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-edit"></i> Edit Income</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'edit_income' inc.id %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="form-group mb-3">
+                        <label for="income_title" class="form-label">Title</label>
+                        <input type="text" class="form-control" name="title" value="{{ inc.title }}" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_amount" class="form-label">Amount ({{ currency_symbol }})</label>
+                        <input type="number" class="form-control" name="amount" value="{{ inc.amount|floatformat:2 }}" step="0.01" min="0" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_source" class="form-label">Source</label>
+                        <select class="form-control" name="source" required>
+                            <option value="salary" {% if inc.source == 'salary' %}selected{% endif %}>Salary</option>
+                            <option value="business" {% if inc.source == 'business' %}selected{% endif %}>Business</option>
+                            <option value="freelance" {% if inc.source == 'freelance' %}selected{% endif %}>Freelance</option>
+                            <option value="gift" {% if inc.source == 'gift' %}selected{% endif %}>Gift</option>
+                            <option value="interest" {% if inc.source == 'interest' %}selected{% endif %}>Interest</option>
+                            <option value="other" {% if inc.source == 'other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_date" class="form-label">Date</label>
+                        <input type="date" class="form-control" name="date" value="{{ inc.date|date:'Y-m-d' }}" required>
+                    </div>
+
+                    <div class="form-group mb-3">
+                        <label for="income_description" class="form-label">Description</label>
+                        <textarea class="form-control" name="description" rows="3">{{ inc.description }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update Income</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<script>
+// Set today's date as default for new expense (id='date') and new income (id='income_date')
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date().toISOString().split('T')[0];
+    
+    const expenseDateInput = document.getElementById('date');
+    if (expenseDateInput) {
+        expenseDateInput.value = today;
+    }
+
+    const incomeDateInput = document.getElementById('income_date');
+    if (incomeDateInput) {
+        incomeDateInput.value = today;
+    }
+});
+</script>
+
+{# REMOVED: Single-view JS logic #}
+<style>
+.dashboard-container {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+}
+
+.dashboard-header {
+    background: white;
+    padding: 2rem;
+    border-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.dashboard-header h1 {
+    margin: 0;
+    color: #333;
+}
+
+.stat-card {
+    background: white;
+    border-radius: 10px;
+    padding: 1.5rem;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s ease;
+    margin-bottom: 1rem;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+}
+
+.stat-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+    margin-right: 1rem;
+}
+
+.stat-icon.blue {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+
+.stat-icon.red {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+.stat-icon.green {
+    background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+}
+
+.stat-icon.orange {
+    background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+}
+
+.stat-info h6 {
+    margin: 0;
+    color: #999;
+    font-size: 0.9rem;
+}
+
+.stat-info h2 {
+    margin: 0.5rem 0 0 0;
+    color: #333;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 2rem;
+    color: #999;
+}
+
+.empty-state i {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
+
+.category-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.category-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.category-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.category-name {
+    font-weight: 600;
+    color: #333;
+}
+
+.category-count {
+    color: #999;
+    font-size: 0.85rem;
+}
+
+.category-item .progress {
+    height: 20px;
+    background: #eee;
+}
+
+.category-amount {
+    text-align: right;
+    font-weight: 600;
+    color: #667eea;
+}
+
+.quick-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.quick-stat span {
+    color: #666;
+}
+
+.quick-stat h5 {
+    margin: 0;
+    color: #667eea;
+}
+
+.table-responsive {
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.modal-header,
+.modal-footer {
+    background: white;
+}
+
+/* Add CSS to keep chart tidy */
+.chart-container {
+    position: relative;
+    width: 100%;
+    min-height: 260px; /* control visible height */
+    max-height: 420px;
+}
+
+/* ensure canvas fills container */
+.chart-container canvas {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+@media (max-width: 768px) {
+    .dashboard-header {
+        flex-direction: column;
+        gap: 1rem;
+        text-align: center;
+    }
+
+    .dashboard-header .btn {
+        width: 100%;
+    }
+}
+</style>
+{% endblock %}

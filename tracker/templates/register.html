@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Register - Expense Tracker{% endblock %}
+
+{% block content %}
+<div class="register-container">
+    <div class="register-wrapper">
+        <div class="register-card">
+            <div class="register-header">
+                <i class="fas fa-user-plus"></i>
+                <h2>Create Account</h2>
+                <p>Join us to track your expenses</p>
+            </div>
+
+            <form method="POST" class="register-form" id="registerForm">
+                {% csrf_token %}
+
+                <div class="form-group">
+                    <label for="username" class="form-label">
+                        <i class="fas fa-user"></i> Username
+                    </label>
+                    <input type="text" class="form-control form-control-lg" id="username" name="username" 
+                           placeholder="Choose a username" required>
+                    <small class="form-text">Username must be unique</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="email" class="form-label">
+                        <i class="fas fa-envelope"></i> Email
+                    </label>
+                    <input type="email" class="form-control form-control-lg" id="email" name="email" 
+                           placeholder="Enter your email" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password1" class="form-label">
+                        <i class="fas fa-lock"></i> Password
+                    </label>
+                    <div class="password-input-group">
+                        <input type="password" class="form-control form-control-lg" id="password1" name="password1" 
+                               placeholder="Minimum 8 characters" required>
+                        <button type="button" class="toggle-password" onclick="togglePassword('password1')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                    <small class="form-text">At least 8 characters</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="password2" class="form-label">
+                        <i class="fas fa-lock"></i> Confirm Password
+                    </label>
+                    <div class="password-input-group">
+                        <input type="password" class="form-control form-control-lg" id="password2" name="password2" 
+                               placeholder="Re-enter your password" required>
+                        <button type="button" class="toggle-password" onclick="togglePassword('password2')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-register btn-lg w-100">
+                    <i class="fas fa-sign-in-alt"></i> Create Account
+                </button>
+            </form>
+
+            <div class="register-footer">
+                <p>Already have an account? 
+                    <a href="{% url 'login' %}" class="login-link">Login here</a>
+                </p>
+            </div>
+        </div>
+
+        <div class="register-info">
+            <div class="info-item">
+                <i class="fas fa-chart-pie"></i>
+                <h4>Track Expenses</h4>
+                <p>Record and monitor your daily spending</p>
+            </div>
+            <div class="info-item">
+                <i class="fas fa-analytics"></i>
+                <h4>Smart Analytics</h4>
+                <p>Get insights into your spending patterns</p>
+            </div>
+            <div class="info-item">
+                <i class="fas fa-piggy-bank"></i>
+                <h4>Save Money</h4>
+                <p>Better understanding leads to better savings</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function togglePassword(fieldId) {
+    const field = document.getElementById(fieldId);
+    const icon = event.target.closest('.toggle-password').querySelector('i');
+    
+    if (field.type === 'password') {
+        field.type = 'text';
+        icon.classList.remove('fa-eye');
+        icon.classList.add('fa-eye-slash');
+    } else {
+        field.type = 'password';
+        icon.classList.remove('fa-eye-slash');
+        icon.classList.add('fa-eye');
+    }
+}
+
+document.getElementById('registerForm').addEventListener('submit', function(e) {
+    const password1 = document.getElementById('password1').value;
+    const password2 = document.getElementById('password2').value;
+    
+    if (password1 !== password2) {
+        e.preventDefault();
+        alert('Passwords do not match!');
+        return false;
+    }
+    
+    if (password1.length < 8) {
+        e.preventDefault();
+        alert('Password must be at least 8 characters!');
+        return false;
+    }
+});
+</script>
+{% endblock %}

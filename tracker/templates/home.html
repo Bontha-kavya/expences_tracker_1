@@ -1,0 +1,413 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Home - Expense Tracker{% endblock %}
+
+{% block content %}
+<div class="home-container">
+    <div class="container-fluid py-5">
+        <!-- Welcome Header -->
+        <div class="row mb-4">
+            <div class="col-md-12">
+                {% if alerts %}
+                <div class="mb-3">
+                    {% for a in alerts %}
+                    <div class="alert alert-{{ a.type }} alert-dismissible fade show" role="alert">
+                        {{ a.message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- REVERTED: restore simple welcome header without month selector -->
+                <div class="welcome-header" style="align-items:center;gap:1rem;">
+                    <div style="display:flex;align-items:center;gap:1rem;">
+                        <h1 style="margin:0;"><i class="fas fa-wallet"></i> Welcome, {{ user.first_name|default:user.username }}!</h1>
+                        <p class="text-muted" style="margin:0;">Let's manage your finances wisely</p>
+                    </div>
+
+                    <form method="GET" action="{% url 'home' %}" class="d-flex align-items-center" style="gap:0.5rem;">
+                        <select id="month_select" name="month" class="form-control form-control-sm">
+                            <option value="">Month</option>
+                            <option value="1" {% if selected_month|stringformat:"s" == "1" %}selected{% endif %}>Jan</option>
+                            <option value="2" {% if selected_month|stringformat:"s" == "2" %}selected{% endif %}>Feb</option>
+                            <option value="3" {% if selected_month|stringformat:"s" == "3" %}selected{% endif %}>Mar</option>
+                            <option value="4" {% if selected_month|stringformat:"s" == "4" %}selected{% endif %}>Apr</option>
+                            <option value="5" {% if selected_month|stringformat:"s" == "5" %}selected{% endif %}>May</option>
+                            <option value="6" {% if selected_month|stringformat:"s" == "6" %}selected{% endif %}>Jun</option>
+                            <option value="7" {% if selected_month|stringformat:"s" == "7" %}selected{% endif %}>Jul</option>
+                            <option value="8" {% if selected_month|stringformat:"s" == "8" %}selected{% endif %}>Aug</option>
+                            <option value="9" {% if selected_month|stringformat:"s" == "9" %}selected{% endif %}>Sep</option>
+                            <option value="10" {% if selected_month|stringformat:"s" == "10" %}selected{% endif %}>Oct</option>
+                            <option value="11" {% if selected_month|stringformat:"s" == "11" %}selected{% endif %}>Nov</option>
+                            <option value="12" {% if selected_month|stringformat:"s" == "12" %}selected{% endif %}>Dec</option>
+                        </select>
+
+                        <input id="year_input" type="number" name="year" min="2000" max="2100" class="form-control form-control-sm" placeholder="Year" value="{{ selected_year|default:current_year }}">
+
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Show</button>
+                    </form>
+
+                    <a href="{% url 'dashboard' %}" class="btn btn-primary btn-lg" role="button">
+                        <i class="fas fa-chart-bar"></i> Go to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon total-spending">
+                        <i class="fas fa-money-bill-wave"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h5>Total Spending</h5>
+                        <h2>{{ currency_symbol }}{{ total_spending_inr|floatformat:2 }}</h2>
+                        <small class="text-muted">All time</small>
+                        <!-- New: show remaining budget for selected month (or current month) -->
+                        <div style="margin-top:6px;font-size:0.9rem;color:#666;">
+                            {% if budget_remaining is not None %}
+                                Remaining (budget): <strong>{{ currency_symbol }}{{ budget_remaining|floatformat:2 }}</strong>
+                                &nbsp;<small class="text-muted">(Budget: {{ currency_symbol }}{{ budget_inr|floatformat:2 }})</small>
+                            {% else %}
+                                <span class="text-muted">No budget set.</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon monthly-spending">
+                        <i class="fas fa-calendar"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h5>This Month</h5>
+                        <h2>{{ currency_symbol }}{{ monthly_spending_inr|floatformat:2 }}</h2>
+                        <small class="text-muted">Current month</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="stat-card">
+                    <div class="stat-icon expense-count">
+                        <i class="fas fa-receipt"></i>
+                    </div>
+                    <div class="stat-content">
+                        <h5>Total Expenses</h5>
+                        <h2>{{ recent_expenses|length }}</h2>
+                        <small class="text-muted">Latest records</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Expenses & Quick Actions -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-history"></i> Recent Expenses</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if recent_expenses %}
+                        <div class="expenses-list">
+                            {% for expense in recent_expenses %}
+                            <div class="expense-item">
+                                <div class="expense-icon" style="background-color: {{ expense.get_category_color|default:'#cccccc' }};">
+                                    <i class="fas {{ expense.get_category_icon }}"></i>
+                                </div>
+                                <div class="expense-details">
+                                    <h6 class="mb-0">{{ expense.title }}</h6>
+                                    <small class="text-muted">{{ expense.category|upper }}</small>
+                                </div>
+                                <div class="expense-amount">
+                                    <strong>{{ currency_symbol }}{{ expense.amount_inr|floatformat:2 }}</strong>
+                                    <small class="text-muted d-block">{{ expense.date }}</small>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="empty-state">
+                            <i class="fas fa-inbox"></i>
+                            <p>No expenses yet</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="card-footer">
+                        <a href="{% url 'dashboard' %}" class="btn btn-sm btn-primary" role="button">View All Expenses</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-plus-circle"></i> Quick Add Expense</h5>
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="{% url 'add_expense' %}" class="quick-add-form">
+                            {% csrf_token %}
+                            
+                            <div class="form-group mb-3">
+                                <input type="text" class="form-control" name="title" placeholder="Expense title" required>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <input type="number" class="form-control" name="amount" placeholder="Amount ({{ currency_symbol }})" step="0.01" required>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <select class="form-control" name="category" required>
+                                    <option value="">Select Category</option>
+                                    <option value="food">🍔 Food & Dining</option>
+                                    <option value="transport">🚗 Transportation</option>
+                                    <option value="shopping">🛍️ Shopping</option>
+                                    <option value="utilities">💡 Utilities</option>
+                                    <option value="entertainment">🎬 Entertainment</option>
+                                    <option value="health">🏥 Health & Fitness</option>
+                                    <option value="education">📚 Education</option>
+                                    <option value="other">📌 Other</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <input type="date" class="form-control" name="date" required>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <textarea class="form-control" name="description" placeholder="Description (optional)" rows="2"></textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-success w-100">
+                                <i class="fas fa-plus"></i> Add Expense
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Category Breakdown -->
+        {% if category_spending %}
+        <div class="row mt-4">
+            <div class="col-md-12">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-pie-chart"></i> Spending by Category</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="category-breakdown">
+                            {% for cat in category_spending %}
+                            <div class="category-item">
+                                <span class="category-name">{{ cat.category|upper }}</span>
+                                <div class="progress">
+                                     <div class="progress-bar" role="progressbar" 
+                                         style="width: {{ cat.percentage|floatformat:0 }}%"
+                                         aria-valuenow="{{ cat.percentage|floatformat:0 }}" aria-valuemin="0" aria-valuemax="100">
+                                    </div>
+                                </div>
+                                <span class="category-value">{{ currency_symbol }}{{ cat.total_inr|floatformat:2 }}</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+// Set today's date as default in the date input
+document.addEventListener('DOMContentLoaded', function() {
+    const dateInput = document.querySelector('input[name="date"]');
+    if (dateInput) {
+        const today = new Date().toISOString().split('T')[0];
+        dateInput.value = today;
+    }
+
+    // Prevent Enter key from submitting the quick-add form accidentally
+    const quickForm = document.querySelector('.quick-add-form');
+    if (quickForm) {
+        quickForm.addEventListener('keydown', function(e) {
+            // If Enter pressed and the focused element is NOT a textarea, prevent submit
+            const target = e.target || e.srcElement;
+            if (e.key === 'Enter' && target && target.tagName && target.tagName.toLowerCase() !== 'textarea') {
+                e.preventDefault();
+            }
+        });
+    }
+});
+</script>
+
+<style>
+.home-container {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+}
+
+.welcome-header {
+    background: white;
+    padding: 2rem;
+    border-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.welcome-header h1 {
+    color: #333;
+    margin: 0;
+}
+
+.welcome-header p {
+    margin: 0.5rem 0 0 0;
+}
+
+.stat-card {
+    background: white;
+    border-radius: 10px;
+    padding: 1.5rem;
+    display: flex;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+}
+
+.stat-icon {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    margin-right: 1.5rem;
+    color: white;
+}
+
+.stat-icon.total-spending {
+    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+}
+
+.stat-icon.monthly-spending {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+}
+
+.stat-icon.expense-count {
+    background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+}
+
+.stat-content h5 {
+    margin: 0;
+    color: #999;
+    font-size: 0.9rem;
+}
+
+.stat-content h2 {
+    margin: 0.5rem 0 0 0;
+    color: #333;
+}
+
+.expenses-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.expense-item {
+    display: flex;
+    align-items: center;
+    padding: 1rem;
+    border-bottom: 1px solid #eee;
+    transition: background 0.3s ease;
+}
+
+.expense-item:hover {
+    background: #f9f9f9;
+}
+
+.expense-icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 1rem;
+    color: white;
+    font-size: 1.2rem;
+}
+
+.expense-details {
+    flex: 1;
+}
+
+.expense-amount {
+    text-align: right;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 2rem;
+    color: #999;
+}
+
+.empty-state i {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
+
+.quick-add-form input,
+.quick-add-form select,
+.quick-add-form textarea {
+    border: 1px solid #ddd;
+    border-radius: 5px;
+}
+
+.category-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.category-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.category-name {
+    min-width: 120px;
+    font-weight: 600;
+    color: #333;
+}
+
+.category-item .progress {
+    flex: 1;
+    height: 25px;
+    background: #eee;
+}
+
+.category-value {
+    min-width: 80px;
+    text-align: right;
+    font-weight: 600;
+    color: #333;
+}
+</style>
+{% endblock %}
